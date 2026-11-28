@@ -1,19 +1,177 @@
-# Additional optical building-change detectors — operational manual
+# CASSINI — Satellite-based construction change detection
 
-Four new methods for the CASSINI change-detection project. The existing historical median/MAD and rolling temporal median scripts are not modified. All outputs are candidate surface changes, not validated buildings or evidence of illegal development.
+A proof-of-concept for screening Earth observation time series for persistent surface changes potentially associated with construction and infrastructure development. The intended application is monitoring land around critical infrastructure, such as oil and gas pipeline protection zones, to prioritise sites for inspection.
 
-## Installation and execution
+The project combines six complementary change-detection methods operating on Sentinel-2 NDVI and visible-band imagery. Two ensemble procedures combine their results into georeferenced evidence maps and candidate regions. Temporal persistence and spatial filtering help suppress intermittent disturbances.
 
-Copy the contents of this package (at least both common Python modules, the four `detect_buildings_*.py` entry points, `run_*.sh`, and `requirements.txt`) into the CASSINI project directory alongside the existing detectors. Keep the two helper modules in the same directory as the new entry points. Run commands from the CASSINI root directory. Existing Python environments with the previous dependencies need no new libraries.
+**The output identifies candidate surface changes, not verified buildings, illegal construction or a calibrated probability of construction.** Permanent vegetation removal, agricultural changes and paving can also trigger detections. Sentinel-1 SAR integration, protection-zone intersection and independent construction validation are not implemented in the current baseline.
 
-```bash
-python3 -m venv .venv  # optional if you already have an environment
-source .venv/bin/activate
-pip install -r requirements.txt
-bash run_all.sh
+## 1. Workflow
+
+```mermaid
+flowchart TD
+    A[Aligned Sentinel-2 NDVI and RGB NetCDF files] --> B[Quality control and seasonal observations]
+    B --> C1[Historical median and MAD]
+    B --> C2[Rolling temporal median]
+    B --> C3[CUSUM]
+    B --> C4[Spatial edge and texture]
+    B --> C5[Neighbourhood anomaly density]
+    B --> C6[PCA / EOF residual]
+    C1 --> D[Six score maps and binary masks]
+    C2 --> D
+    C3 --> D
+    C4 --> D
+    C5 --> D
+    C6 --> D
+    D --> E1[Equal-weight binary voting]
+    D --> E2[Continuous arithmetic averaging]
+    E1 --> F[Candidate maps, polygons and statistics]
+    E2 --> F
+    F --> G[Baseline snapshot and visual inspection]
 ```
 
-Default inputs: `data/result_NDVI.nc`, `data/result_TrueC.nc`. Run one procedure at a time:
+| Procedure | What it detects | Default output directory |
+| --- | --- | --- |
+| Historical median/MAD | Persistent NDVI loss and RGB changes relative to historical variability | `results/historical_median_mad/` |
+| Rolling temporal median | Changes between adjacent moving two-year windows, confirmed against the latest state | `results/rolling_temporal_median/` |
+| CUSUM | Accumulated deviations from historical annual medians, with recent-state confirmation | `results/cusum/` |
+| Spatial edge and texture | Persistent increases in luminance gradients and local texture; no mandatory NDVI-loss threshold | `results/spatial_edge_texture/` |
+| Neighbourhood anomaly density | Spatial clusters of persistent NDVI/RGB anomalies, including fragmented developments | `results/neighbourhood_anomaly_density/` |
+| PCA/EOF residual | Persistent changes after projecting out dominant modes learned from historical observations | `results/pca_eof_residual/` |
+| Binary voting | Number of detectors agreeing on a pixel | `results/ensemble/binary_voting/` |
+| Continuous arithmetic averaging | Mean of the six individually normalised evidence scores | `results/ensemble/continuous_arithmetic/` |
+
+## 2. Project structure
+
+Place the latest versions of all scripts from the detector and ensemble packages in the repository root. In particular, retain the updated first two detectors that export the standardised score and mask rasters.
+
+```text
+CASSINI/
+├── README.md
+├── requirements.txt
+├── .gitignore
+├── read_nc.py
+├── detect_buildings.py
+├── detect_buildings_rolling.py
+├── detect_buildings_cusum.py
+├── detect_buildings_edge_texture.py
+├── detect_buildings_neighbourhood.py
+├── detect_buildings_pca_eof.py
+├── detector_common.py
+├── detector_methods.py
+├── combine_detectors.py
+├── test_detectors.py
+├── test_ensemble.py
+├── run_cusum.sh
+├── run_edge_texture.sh
+├── run_neighbourhood.sh
+├── run_pca_eof.sh
+├── run_all.sh
+├── run_ensemble.sh
+├── save_baseline.sh
+├── data/                  # supplied separately
+│   ├── result_NDVI.nc
+│   └── result_TrueC.nc
+├── .venv/                 # supplied or created locally
+├── results/               # generated by the detectors and ensemble
+└── experiments/
+    └── baseline/          # generated by save_baseline.sh
+```
+
+`detector_common.py` handles shared input, quality control and export functions; `detector_methods.py` contains the mathematical implementation of the four newer detectors. Both are required by their Python entry points. The first two detectors and the ensemble script are standalone.
+
+## 3. Setup and input data
+
+### Step 1 — Activate the Python environment
+
+Run all commands from the repository root on Linux or WSL, using Bash:
+
+```bash
+cd ~/CASSINI
+source .venv/bin/activate
+```
+
+If the virtual environment has not been provided, create one and install the dependencies:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+The direct detector dependencies are `numpy`, `scipy`, `matplotlib`, `h5py`, `rasterio` and `pyproj`. The optional `read_nc.py` utility also requires `netCDF4`. If it is missing from the supplied environment or requirements file, install it with `python -m pip install netCDF4`. A recorded `requirements.txt` from the tested environment is preferable for reproducibility.
+
+### Step 2 — Place the satellite data in `data/`
+
+```bash
+mkdir -p data
+# Copy the two supplied NetCDF files into data/ if not already present.
+ls -lh data/result_NDVI.nc data/result_TrueC.nc
+```
+
+The baseline uses these two files for **all six methods**:
+
+| File | Variables | Role |
+| --- | --- | --- |
+| `result_NDVI.nc` | `NDVI` | Vegetation index time series |
+| `result_TrueC.nc` | `B04`, `B03`, `B02`, `dataMask` | True Colour RGB time series and data availability |
+
+The HDF5-backed openEO NetCDF exports must have aligned acquisition dates, spatial coordinates and a regular projected grid in metres. The current loaders expect the raster layout `(t, y, x)` with matching coordinate information and CRS. Invalid NDVI values outside [-1, 1], invalid RGB values outside [0, 1], and missing values are excluded. `dataMask` and an optional `SCL` layer are used when supplied. `dataMask` alone is not a cloud mask; the baseline True Colour export has no SCL.
+
+Baseline dataset: 222 acquisitions from 2015-08-07 to 2026-11-07, 314 × 424 pixels, 10 m grid spacing, EPSG:32634 (WGS 84 / UTM zone 34N). The fixed-reference methods use May–September observations, historical years 2015–2020 and recent years 2024–2026 (42 and 44 seasonal acquisitions respectively). CUSUM also monitors intervening years; rolling median scans the available seasonal record rather than using a fixed historical/recent split.
+
+An alternative RGB file, such as `result_Highlight.nc`, can be used if compatible. It is a different numerical visualisation product, so thresholds and results need not transfer. Do not mix True Colour and Highlight results in the same baseline ensemble. Matching file names alone do not guarantee identical inputs.
+
+Optional inspection of input files:
+
+```bash
+python read_nc.py data/result_NDVI.nc --list
+python read_nc.py data/result_NDVI.nc ndvi --index 0
+python read_nc.py data/result_TrueC.nc truecolor --index 0
+```
+
+The last two commands save preview PNGs in the working directory.
+
+## 4. Run the complete baseline analysis
+
+### Recommended — use the existing Bash wrappers
+
+With the environment activated and inputs in `data/`, run the following from the project root:
+
+```bash
+python detect_buildings.py data/result_NDVI.nc data/result_TrueC.nc
+python detect_buildings_rolling.py data/result_NDVI.nc data/result_TrueC.nc
+bash run_all.sh
+bash run_ensemble.sh
+```
+
+**Important:** `run_all.sh` runs only the four newer detectors (CUSUM, edge/texture, neighbourhood and PCA/EOF). It does not run the first two detectors or ensemble fusion. The four commands above are the complete workflow. `run_ensemble.sh` reads the existing six sets of outputs; it does not rerun the detectors.
+
+To execute the complete sequence in one paste and stop if any command fails:
+
+```bash
+python detect_buildings.py data/result_NDVI.nc data/result_TrueC.nc && \
+python detect_buildings_rolling.py data/result_NDVI.nc data/result_TrueC.nc && \
+bash run_all.sh && \
+bash run_ensemble.sh
+```
+
+The default result directories are created automatically. Reusing them overwrites generated files. Optional outputs from previous experiments may remain, so use a new directory or a clean results tree when isolation is important.
+
+### Manual execution — individual procedures
+
+Each detector accepts two positional arguments in the order `NDVI_FILE RGB_FILE`.
+
+```bash
+python detect_buildings.py data/result_NDVI.nc data/result_TrueC.nc
+python detect_buildings_rolling.py data/result_NDVI.nc data/result_TrueC.nc
+python detect_buildings_cusum.py data/result_NDVI.nc data/result_TrueC.nc
+python detect_buildings_edge_texture.py data/result_NDVI.nc data/result_TrueC.nc
+python detect_buildings_neighbourhood.py data/result_NDVI.nc data/result_TrueC.nc
+python detect_buildings_pca_eof.py data/result_NDVI.nc data/result_TrueC.nc
+```
+
+For the four newer methods, the corresponding individual Bash shortcuts are:
 
 ```bash
 bash run_cusum.sh
@@ -22,132 +180,200 @@ bash run_neighbourhood.sh
 bash run_pca_eof.sh
 ```
 
-Or call Python directly, e.g.:
+The wrappers default to the baseline NDVI and True Colour files and accept `NDVI_FILE`, `RGB_FILE`, `PYTHON` and `DETECTOR_BLAS_THREADS` environment variables. The default BLAS thread limit is two. They forward additional CLI arguments to Python. `run_all.sh` executes the four methods sequentially, accepts only options shared by all four, and rejects `--out` to avoid directory collisions.
+
+### Ensemble fusion
+
+Once the six methods have completed, run either of the following:
 
 ```bash
-python detect_buildings_cusum.py data/result_NDVI.nc data/result_TrueC.nc
-python detect_buildings_edge_texture.py data/result_NDVI.nc data/result_TrueC.nc
-python detect_buildings_neighbourhood.py data/result_NDVI.nc data/result_TrueC.nc
-python detect_buildings_pca_eof.py data/result_NDVI.nc data/result_TrueC.nc
+bash run_ensemble.sh
+# Equivalent direct invocation:
+python combine_detectors.py --results results
 ```
 
-Use `--help` with each Python command or individual Bash wrapper for the full argument list. To preserve multiple experiments, set a different output directory on an individual command:
+The ensemble requires the six named procedure directories listed above, each containing `detection_score.tif` and `detection_mask.tif`. It checks their shapes, affine transformations and CRS, and checks input basenames when provenance is present in summaries. It warns if provenance is missing. No NetCDF input is required at this stage.
 
-```bash
-bash run_pca_eof.sh --rank 3 --out results/pca_eof_residual/rank3
-bash run_neighbourhood.sh --size 7 --out results/neighbourhood_anomaly_density/size7
+Binary voting counts the positive masks. The default detection requires at least three votes. The exported score is the fraction of valid detectors voting positively. Continuous averaging divides each nonnegative evidence field by its 99th percentile, clips it to [0, 1], and averages the normalised valid scores with equal weights. If the percentile is zero but positive values exist, the percentile is computed on the positive values; all-zero fields stay zero. The default mean threshold is 0.60. Both methods require all six valid inputs by default, then remove four-connected components smaller than four pixels.
+
+## 5. Results and interpretation
+
+Each of the six detectors generates a consistent set of outputs:
+
+| Output | Description |
+| --- | --- |
+| `detection_score.tif` | Float32 continuous evidence before final hard filters; NoData = -9999 |
+| `detection_mask.tif` | UInt8 final classification: 0 = evaluated/rejected, 1 = detected, 255 = NoData |
+| `candidate_labels.tif` | Integer connected-component identifiers |
+| `candidates.csv` | Candidate region statistics and area |
+| `candidates.geojson` | Georeferenced candidate polygons (WGS 84) |
+| `diagnostics.tif` | Procedure-specific intermediate fields |
+| `rgb_composites.tif` | Historical and recent RGB reference imagery |
+| `detection_maps.png` | Continuous score and final mask preview |
+| `overview.png` | Detailed visual overview of the analysis |
+| `top_candidates.png` | Highest-ranked candidate examples |
+| `summary.json` | Actual execution parameters, counts and metadata |
+
+CUSUM and rolling median also produce `change_year.tif` (estimated change period, not an exact construction date); PCA/EOF produces `eof_variance.png` and `eof_coefficients.json`.
+
+The ensemble directory contains the two standardised ensemble output sets, plus combined diagnostics:
+
+```text
+results/ensemble/
+├── binary_voting/
+├── continuous_arithmetic/
+├── normalized_scores/
+├── threshold_sweep/
+├── vote_count.tif
+├── vote_fraction.tif
+├── valid_detector_count.tif
+├── valid_score_count.tif
+├── continuous_mean.tif
+├── threshold_sweep.csv
+├── overview.png
+└── summary.json
 ```
 
-The Bash wrappers accept `NDVI_FILE`, `RGB_FILE`, `PYTHON`, and `DETECTOR_BLAS_THREADS` environment variables. Default BLAS thread limit is 2. `run_all.sh` forwards **common** arguments only; it rejects `--out` to prevent output collisions. Run from project root; relative input and output paths are interpreted from the current working directory. Default output directories are overwritten on repeat runs. The included results were generated using the exact supplied files, at their container absolute paths; your local paths need not match. NetCDF files are not duplicated inside the archive.
+Start by examining `results/ensemble/overview.png` and the two ensemble `detection_maps.png` previews. For detailed inspection in QGIS, load `continuous_mean.tif`, `vote_count.tif`, the individual detection rasters and candidate GeoJSON files. Higher values indicate stronger relative change evidence. NoData should not be interpreted as a negative detection. Candidate areas represent flagged pixels or neighbourhoods, not surveyed building footprints.
 
-## Shared processing
+### Preliminary baseline reference results
 
-- Same NetCDF4/HDF5 input validation and raster exports as the earlier updated scripts: `NDVI`, `B04`, `B03`, `B02`, `(t,y,x)`, identical dates, projected metre grid and CRS.
-- Decode fill values, scale/offset; reject invalid NDVI outside [-1,1] and RGB outside [0,1]; apply `dataMask` and optional `SCL` if present. Joint NDVI/RGB validity is used for consistent acquisition selection. The supplied True Colour file has dataMask but no SCL, so residual cloud contamination remains possible. The dataMask is not a cloud mask.
-- Default historical years 2015–2020 (42 observations), recent years 2024–2026 (44 observations), May–September only. Annual medians require at least 4 jointly valid observations. CUSUM uses intervening years as well. Annual composites weight years equally for annual statistics; the fixed full-period composites and EOF use individual observations. Require a minimum 8 valid samples in each comparison period.
-- Four-connected components of at least 4 pixels, without morphological dilation in the final raster. Display contours alone may be dilated to improve visibility. Candidate IDs ranked by median score, then area, then original component ID.
+The following results were obtained using NDVI + True Colour with the original untuned detector thresholds and the default ensemble thresholds. Use the local `summary.json` files as the authoritative record of any subsequent run.
 
-Common options:
+| Procedure | Candidate regions | Flagged pixels | Area (ha) |
+| --- | ---: | ---: | ---: |
+| Historical median/MAD | 42 | 554 | 5.54 |
+| Rolling temporal median | 293 | 18,538 | 185.38 |
+| CUSUM | 302 | 6,466 | 64.66 |
+| Spatial edge and texture | 558 | 15,441 | 154.41 |
+| Neighbourhood anomaly density | 153 | 32,904 | 329.04 |
+| PCA/EOF residual | 90 | 937 | 9.37 |
+| Equal-weight binary voting | 220 | 4,449 | 44.49 |
+| Continuous arithmetic averaging | 70 | 1,417 | 14.17 |
 
-| Argument | Default | Meaning |
-|---|---|---|
-| `--old START END` | 2015 2020 | Inclusive historical years |
-| `--recent START END` | 2024 2026 | Inclusive recent years |
-| `--months START END` | 5 9 | Inclusive calendar months |
-| `--min-obs` | 8 | Minimum jointly valid acquisitions per comparison period |
-| `--min-year-obs` | 4 | Minimum valid acquisitions per year |
-| `--min-years` | 2 | Minimum supporting recent years; edge also uses this for historical feature availability |
-| `--min-pixels` | 4 | Minimum four-connected region area in pixels |
-| `--out PATH` | results/PROCEDURE | Individual output override |
+The two ensemble masks share 1,403 pixels. All 133,136 grid cells are eligible in this baseline. These results were reproduced in the user's local WSL ensemble execution. They are computational reference results, not measured classification accuracy.
 
-## 03 — CUSUM (`results/cusum`)
+## 6. Tests
 
-Page CUSUM, one-sided for vegetation loss and two-sided separately for each RGB channel. Baseline centre and scale from historical annual medians: robust median, max(1.4826 MAD, floor). With standardized anomaly z, positive accumulator is max(0, previous + z - k), negative accumulator uses -z. Joint evidence is the smaller of the vegetation-loss accumulator and the strongest signed RGB accumulator, divided by threshold h. Peak joint evidence across monitoring years is retained. Missing annual composite resets all accumulators, rather than becoming evidence. Final detection requires a peak >= 1 and at least two recent years with a standardized NDVI loss and RGB projection in the direction of the recent median RGB shift. Score = peak joint evidence × fraction of valid recent years supporting the directional change. This is a retrospective persistence-confirmed detector, not a real-time alarm. `change_year.tif` is the first joint threshold crossing, not the construction onset; 0 means eligible but not retained, -1 nodata. The diagnostic first-crossing band also covers pre-filter detections.
-
-| Option | Default |
-|---|---|
-| `--drift` (k) | 0.5 |
-| `--threshold` (h) | 5 |
-| `--ndvi-floor` | 0.06 |
-| `--rgb-floor` | 0.035 |
-| `--min-baseline-years` | 3 |
-| `--recent-z` | 1 |
-
-Annual sampling is chosen to reduce irregular acquisition frequency and seasonality; it loses within-year timing. Changes within the historical reference may not be detected. A large anomaly can trigger a crossing in one year; recent confirmation suppresses some transients. Thresholds are not calibrated to a statistical false-alarm rate.
-
-## 04 — Spatial edge and texture (`results/spatial_edge_texture`)
-
-Each valid annual RGB composite is converted to equal-weight luminance. Gaussian smoothing (sigma in pixels), followed by normalized Sobel gradient magnitude, gives the edge feature. Local standard deviation of luminance over an odd square window gives texture. Missing-neighbour support is explicitly masked. Historical and recent medians of annual features are compared; only positive increases count. Score = maximum of the two positive threshold-normalized changes multiplied by each feature's own recent annual support fraction. Binary detection requires at least one feature's composite increase and enough recent years exceeding its threshold. No NDVI-loss gate; joint optical data availability still required. This gives complementary evidence for changes on already bare land.
-
-| Option | Default |
-|---|---|
-| `--sigma` | 0.7 pixel |
-| `--texture-size` | 5 pixels (50 m) |
-| `--edge-change` | 0.015 |
-| `--texture-change` | 0.02 |
-
-Edge strength is luminance change per pixel; texture is local luminance standard deviation. It is not a Hough/rectangle classifier. Crop boundaries, shadows, alignment differences and tree clearing can trigger it. Uniform surfaces and structures below resolution may not be detected.
-
-## 05 — Neighbourhood anomaly density (`results/neighbourhood_anomaly_density`)
-
-Seeds: both fixed-composite NDVI loss and RGB RMS change must pass absolute thresholds, and at least two recent annual composites must support the same NDVI loss and directional RGB change. For every eligible centre, the hard density is the fraction of valid pixels within its square neighbourhood that are seeds. Only centres with enough valid neighbours and hard density >= threshold are retained. The continuous score is the neighbourhood mean of clipped (0–1) joint absolute threshold-normalized evidence × annual support fraction, divided by density threshold. The soft evidence does not require the centre or every neighbouring pixel to pass seed thresholds. The denominator excludes missing pixels and out-of-image cells.
-
-| Option | Default |
-|---|---|
-| `--ndvi-loss` | 0.10 |
-| `--rgb-change` | 0.035 |
-| `--size` | 5 pixels (50 m) |
-| `--density` | 0.24 |
-| `--min-coverage` | 0.8 |
-
-At full coverage this is about 6 seeds in a 25-pixel neighbourhood. This method intentionally maps neighbourhood centres, including unchanged pixels surrounded by changes. Its flagged area is therefore not a sum of individual changed pixels or a building footprint. Adjacent detections can merge into large components.
-
-## 06 — PCA/EOF residual (`results/pca_eof_residual`)
-
-Combine NDVI and RGB into a (time, pixel × 4) feature matrix. Keep pixels with at least the specified historical observation fraction (and min-obs). Standardize each historical feature by its historical median and robust scale floor, impute missing historical anomalies as zero, and centre the resulting matrix by its historical mean. Fit EOFs ONLY using historical observations via the method of snapshots (eigendecomposition of A A^T, 42 × 42 for these inputs), never a huge spatial covariance matrix. Compute each frame's coefficients by small least-squares solve on valid coordinates only; recent missing values stay missing. Undo the feature scaling for residuals. Compare historical and recent residual medians using negative NDVI and RGB RMS shift and their robust residual scales. Score = minimum of four nonnegative threshold-normalized residual shift measures × recent observation persistence. Binary detection also requires sufficient per-year support. `eof_coefficients.json` provides dates and projection coefficients; `eof_variance.png` plots explained historical variance for retained modes.
-
-| Option | Default |
-|---|---|
-| `--rank` | 5 |
-| `--ndvi-floor` | 0.04 |
-| `--rgb-floor` | 0.025 |
-| `--ndvi-z` | 2.5 |
-| `--rgb-z` | 2.5 |
-| `--ndvi-loss` | 0.08 |
-| `--rgb-change` | 0.025 |
-| `--persistence` | 0.55 |
-| `--min-fit-fraction` | 0.7 |
-
-Low-rank background removal is global and the retained modes need not have a unique physical interpretation. Genuine changes resembling historical modes can be removed, and dominant recent changes can influence fitted projection coefficients. Rank has not been optimized. Explained variance describes the historical standardized, imputed matrix, not construction detection accuracy. PCA requires more RAM and CPU than the other methods; the wrappers run methods sequentially. This implementation does not use cloud computing or scikit-learn.
-
-## Common output schema (same grid as existing methods)
-
-Each procedure creates its own directory under `results/`:
-
-- `detection_score.tif` — float32, -9999 NoData, nonnegative evidence strength. No probability interpretation; different score scales across methods. Unthresholded with respect to the final hard persistence and component filters, but evidence still depends on configured thresholds and persistence terms. Changing thresholds can require recomputing scores. A score of 1 does not always reproduce the mask.
-- `detection_mask.tif` — uint8, 0 eligible/non-detected, 1 detected, 255 NoData/insufficient data.
-- `candidate_labels.tif` — int32 IDs, 0 eligible/non-detected, -1 NoData.
-- `diagnostics.tif` — named bands with intermediate results, masked outside the method's eligibility domain.
-- `rgb_composites.tif` — 6 bands: old and recent RGB, for contextual visual interpretation.
-- `candidates.csv` — region ID, pixel count, raster area in m², centroid longitude/latitude, full-period median NDVI and RGB change (context, not necessarily the detector's decision variable), median and maximum evidence. CUSUM additionally reports modal crossing year.
-- `candidates.geojson` — WGS84 polygon geometry with corresponding CSV properties; centroid may be outside a concave polygon.
-- `detection_maps.png`, `overview.png`, `top_candidates.png` — evidence and mask, context and diagnostic maps, highest-ranked candidate imagery and NDVI time series. Map score display clips at the 99th percentile or 1, whichever is greater; GeoTIFF retains the full values. Top-candidate NDVI series are contextual and do not show PCA residuals or CUSUM accumulators.
-- `summary.json` — run parameters, quality-control and output counts, eligibility and score metadata, method details.
-
-## Testing and results
+Run the synthetic regression tests for the four newer detectors and ensemble:
 
 ```bash
 python test_detectors.py
-python test_detectors.py --results results
+python test_ensemble.py
 ```
 
-The first command tests synthetic permanent, temporary (one recent year), unchanged and missing-data cases for each method. The second also checks output raster type, NoData, mask-label consistency, common CRS/affine/shape, CSV/GeoJSON count and areas. These are regression and structural tests, not ground-truth validation. See `test_report.txt` and `run.log` for the actual execution. All four methods ran on 222 acquisitions of the supplied NDVI and True Colour inputs; 42 historical and 44 recent seasonal acquisitions were used. All have 133136 eligible pixels with the initial settings, and their grids match the earlier historical median/MAD result.
+After running the detectors, verify their generated outputs as well:
 
-| Procedure | Regions | Pixels | Area (ha) |
-|---|---:|---:|---:|
-| CUSUM | 302 | 6466 | 64.66 |
-| Spatial edge/texture | 558 | 15441 | 154.41 |
-| Neighbourhood density | 153 | 32904 | 329.04 |
-| PCA/EOF residual | 90 | 937 | 9.37 |
+```bash
+python test_detectors.py --results results
+python test_ensemble.py
+```
 
-No parameter fitting to the previously highlighted site or fusion was performed. The neighbourhood method is intentionally permissive, and component counts are affected by merging. The four methods use the same optical acquisitions and have correlated errors. Do not interpret agreement as independent confirmation. For later calibration, use independently labelled construction and non-construction sites, consider spatially separate train/validation areas, and treat different detection footprints (edges versus neighbourhood centres) appropriately. No Sentinel-1/SAR or legal buffer overlay is included.
+`test_detectors.py` tests the four newer algorithms, including permanent and temporary changes, unchanged surfaces and missing observations. Its `--results` option additionally checks their GIS outputs. `test_ensemble.py` always runs numerical fusion tests and automatically checks the default `results/ensemble/` outputs if present, including input-grid agreement, NoData handling and candidate counts. These tests establish numerical and structural consistency, not real-world construction accuracy.
+
+## 7. Preserve the baseline before calibration
+
+After checking the six detector summaries and ensemble summary for the intended untuned parameters and True Colour inputs, run:
+
+```bash
+bash save_baseline.sh
+```
+
+The script copies selected lightweight outputs to `experiments/baseline/`: six procedure summaries and their available overview images, detection previews and candidate CSVs; the ensemble summary, overview, threshold sweep CSV and both ensemble candidate tables/previews/summaries. It checks required files, warns about missing optional files, refuses to overwrite an existing destination, and records the snapshot date in a README. It does not rerun detectors or copy full raster fields, the raw data or the virtual environment.
+
+To archive a different complete results tree or use a different snapshot directory:
+
+```bash
+bash save_baseline.sh results experiments/calibration_v1
+```
+
+Commit this snapshot if it is to serve as a permanent experimental reference:
+
+```bash
+git add experiments/baseline/ save_baseline.sh
+git diff --cached --stat
+git commit -m "Preserve baseline experimental results before calibration"
+```
+
+For exact future raster-only tuning, retain the full `results/` tree separately from Git, along with the matching input datasets and environment information. The lightweight snapshot alone cannot recreate the continuous evidence rasters.
+
+## 8. Parameter experiments (optional, after baseline capture)
+
+All Python entry points provide `--help`. For example:
+
+```bash
+python detect_buildings.py --help
+python detect_buildings_rolling.py --help
+bash run_cusum.sh --help
+bash run_edge_texture.sh --help
+bash run_neighbourhood.sh --help
+bash run_pca_eof.sh --help
+python combine_detectors.py --help
+```
+
+Key detector parameters (the values below are the untuned defaults):
+
+| Method | Selected options and defaults |
+| --- | --- |
+| Historical MAD | `--ndvi-z 2.5`, `--rgb-z 2.5`, `--ndvi-loss 0.12`, `--rgb-change 0.035`, `--persistence 0.55` |
+| Rolling median | `--window-years 2`, `--step-years 1`, `--ndvi-loss 0.12`, `--rgb-change 0.035`, `--persistence 0.55`, `--latest-years 2` |
+| CUSUM | `--drift 0.5`, `--threshold 5`, `--recent-z 1` |
+| Edge and texture | `--sigma 0.7`, `--texture-size 5`, `--edge-change 0.015`, `--texture-change 0.020` |
+| Neighbourhood density | `--size 5`, `--density 0.24`, `--ndvi-loss 0.10`, `--rgb-change 0.035`, `--min-coverage 0.80` |
+| PCA/EOF | `--rank 5`, `--ndvi-z 2.5`, `--rgb-z 2.5`, `--ndvi-loss 0.08`, `--rgb-change 0.025`, `--persistence 0.55`, `--min-fit-fraction 0.70` |
+
+Common options include `--months 5 9`, `--min-obs 8`, `--min-year-obs 4` and `--min-pixels 4`. Fixed-reference methods additionally accept `--old 2015 2020`, `--recent 2024 2026` and `--min-years 2`; rolling median instead uses its moving windows and latest-year confirmation. Each individual detector supports `--out PATH`.
+
+Example of a standalone detector experiment (not adopted as a baseline default):
+
+```bash
+bash run_pca_eof.sh --rank 3 --out results/pca_eof_residual/rank3
+```
+
+The ensemble does **not** automatically pick up nested experiments such as `rank3`. To fuse modified detector runs, prepare a separate results root with all six exact procedure directory names, including the unchanged outputs for methods not modified. Then pass that root to `--results`.
+
+Fusion parameters can be changed without rerunning the detectors:
+
+| Option | Default | Purpose |
+| --- | --- | --- |
+| `--min-votes` | 3 | Absolute number of positive detector masks |
+| `--mean-threshold` | 0.60 | Minimum averaged normalised evidence |
+| `--percentile` | 99 | Per-detector normalisation percentile |
+| `--min-valid` | 6 | Minimum number of valid detector inputs |
+| `--min-pixels` | 4 | Minimum edge-connected region size |
+| `--edge-gate` | off | Also export experimental edge-confirmed masks |
+| `--edge-radius` | 1 | Edge confirmation square-neighbourhood radius, in pixels |
+| `--out` | `<results>/ensemble` | Override ensemble destination |
+
+Examples (each leaves the default ensemble outputs intact):
+
+```bash
+bash run_ensemble.sh --min-votes 4 --mean-threshold 0.70 \
+    --out results/ensemble_strict
+
+bash run_ensemble.sh --percentile 98 --out results/ensemble_p98
+
+bash run_ensemble.sh --edge-gate --edge-radius 1 \
+    --out results/ensemble_edge_experiment
+```
+
+The edge gate produces additional `edge_confirmed_binary/` and `edge_confirmed_continuous/` outputs and `edge_support.tif`; it is an experimental screening filter, not a vegetation classifier. The threshold sweep generated by the ensemble includes masks for one through six votes and continuous thresholds 0.3–0.9.
+
+Changes to the underlying CUSUM, EOF, rolling windows, persistence or other detector parameters generally require reprocessing the NetCDFs. Applying a new threshold to an exported continuous score is not necessarily equivalent to rerunning its detector, because the final masks include separate persistence and spatial conditions.
+
+## 9. Version control and next steps
+
+Commit the Python modules, Bash scripts, tests, documentation, `requirements.txt`, `.gitignore` and the selected baseline snapshot. Keep the supplied NetCDFs, full generated results and virtual environment out of Git. Suggested ignore entries:
+
+```gitignore
+data/
+results/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.log
+```
+
+Preliminary testing is complete. Parameter calibration has deliberately been postponed. The next stage is to use labelled construction and vegetation-change examples, including independent spatial validation sites, to tune the pipeline and evaluate precision and recall. Geometry, vegetation recovery, SAR and unmodified spectral reflectance can provide additional discriminating evidence. The current six methods use correlated optical observations; higher agreement is not independent confirmation. The baseline is retrospective and its multi-year persistence requirements impose detection latency. Do not use these outputs as an operational real-time alert or as a legal determination without further validation.
