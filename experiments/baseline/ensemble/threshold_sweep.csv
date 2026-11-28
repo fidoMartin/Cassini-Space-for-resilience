@@ -1,0 +1,14 @@
+method,threshold,pixels,regions
+binary,1,49208,453
+binary,2,18372,299
+binary,3,4449,220
+binary,4,1345,96
+binary,5,554,41
+binary,6,188,21
+continuous,0.3,8037,236
+continuous,0.4,4021,163
+continuous,0.5,2406,121
+continuous,0.6,1417,70
+continuous,0.7,903,42
+continuous,0.8,522,29
+continuous,0.9,161,12

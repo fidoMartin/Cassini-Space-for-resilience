@@ -1,0 +1,82 @@
+{
+  "parameters": {
+    "results": "results",
+    "out": null,
+    "min_votes": 3,
+    "mean_threshold": 0.6,
+    "percentile": 99.0,
+    "min_valid": 6,
+    "min_pixels": 4,
+    "edge_gate": false,
+    "edge_radius": 1,
+    "allow_mixed_inputs": false
+  },
+  "provenance": {
+    "historical_median_mad": {
+      "ndvi": "result_NDVI.nc",
+      "rgb": "result_TrueC.nc"
+    },
+    "rolling_temporal_median": {
+      "ndvi": "result_NDVI.nc",
+      "rgb": "result_TrueC.nc"
+    },
+    "cusum": {
+      "ndvi": "result_NDVI.nc",
+      "rgb": "result_TrueC.nc"
+    },
+    "spatial_edge_texture": {
+      "ndvi": "result_NDVI.nc",
+      "rgb": "result_TrueC.nc"
+    },
+    "neighbourhood_anomaly_density": {
+      "ndvi": "result_NDVI.nc",
+      "rgb": "result_TrueC.nc"
+    },
+    "pca_eof_residual": {
+      "ndvi": "result_NDVI.nc",
+      "rgb": "result_TrueC.nc"
+    }
+  },
+  "normalization": {
+    "historical_median_mad": {
+      "scale": 0.5714699625968933,
+      "positive_only_fallback": false
+    },
+    "rolling_temporal_median": {
+      "scale": 3.2343926429748535,
+      "positive_only_fallback": false
+    },
+    "cusum": {
+      "scale": 3.294355869293213,
+      "positive_only_fallback": false
+    },
+    "spatial_edge_texture": {
+      "scale": 3.269230365753174,
+      "positive_only_fallback": false
+    },
+    "neighbourhood_anomaly_density": {
+      "scale": 3.944444417953491,
+      "positive_only_fallback": false
+    },
+    "pca_eof_residual": {
+      "scale": 0.7782788872718811,
+      "positive_only_fallback": false
+    }
+  },
+  "binary_voting": {
+    "candidate_regions": 220,
+    "candidate_pixels": 4449,
+    "candidate_area_m2": 444900.0,
+    "eligible_pixels": 133136
+  },
+  "continuous_arithmetic": {
+    "candidate_regions": 70,
+    "candidate_pixels": 1417,
+    "candidate_area_m2": 141700.0,
+    "eligible_pixels": 133136
+  },
+  "intersection_pixels": 1403,
+  "union_pixels": 4463,
+  "experimental_edge_confirmation": {},
+  "warning": "Relative evidence, not probability or verified construction. Edge gate is not a vegetation classifier."
+}

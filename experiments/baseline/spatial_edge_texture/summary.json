@@ -1,0 +1,92 @@
+{
+  "procedure": "spatial_edge_texture",
+  "parameters": {
+    "ndvi": "data/result_NDVI.nc",
+    "rgb": "data/result_TrueC.nc",
+    "out": "results/spatial_edge_texture",
+    "old": [
+      2015,
+      2020
+    ],
+    "recent": [
+      2024,
+      2026
+    ],
+    "months": [
+      5,
+      9
+    ],
+    "min_obs": 8,
+    "min_year_obs": 4,
+    "min_years": 2,
+    "min_pixels": 4,
+    "sigma": 0.7,
+    "texture_size": 5,
+    "edge_change": 0.015,
+    "texture_change": 0.02
+  },
+  "acquisitions": 222,
+  "first": "2015-08-07",
+  "last": "2026-11-07",
+  "shape": [
+    314,
+    424
+  ],
+  "crs": "EPSG:32634",
+  "pixel_area_m2": 100.0,
+  "historical_count": 42,
+  "recent_count": 44,
+  "quality_control": {
+    "ndvi": {
+      "NDVI": {
+        "outside_range": 4671,
+        "nonfinite_before_range_mask": 4
+      },
+      "dataMask_present": false,
+      "SCL_present": false
+    },
+    "rgb": {
+      "B04": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "B03": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "B02": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "dataMask_present": true,
+      "SCL_present": false
+    }
+  },
+  "eligible_pixels": 133136,
+  "pre_spatial_filter_pixels": 17314,
+  "candidate_regions": 558,
+  "candidate_pixels": 15441,
+  "candidate_area_m2": 1544100.0,
+  "fusion_outputs": {
+    "score_file": "detection_score.tif",
+    "mask_file": "detection_mask.tif",
+    "preview_file": "detection_maps.png",
+    "score_nodata": -9999.0,
+    "mask_nodata": 255,
+    "mask_values": {
+      "0": "eligible, not detected",
+      "1": "detected",
+      "255": "not eligible"
+    },
+    "score_min": 0.0,
+    "score_max": 8.376604080200195,
+    "score_eligible_pixels": 133136,
+    "score_is_probability": false,
+    "score_formula": "max of positive edge/texture changes divided by thresholds, times corresponding recent annual persistence"
+  },
+  "method_details": {
+    "score_formula": "max of positive edge/texture changes divided by thresholds, times corresponding recent annual persistence",
+    "texture_definition": "local luminance standard deviation; not a building classifier"
+  },
+  "warning": "Heuristic optical change candidates, not validated buildings. SCL absent in supplied data. Scores are not probabilities."
+}

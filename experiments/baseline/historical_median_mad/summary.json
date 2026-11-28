@@ -1,0 +1,97 @@
+{
+  "parameters": {
+    "ndvi": "data/result_NDVI.nc",
+    "rgb": "data/result_TrueC.nc",
+    "out": "results/historical_median_mad",
+    "old": [
+      2015,
+      2020
+    ],
+    "recent": [
+      2024,
+      2026
+    ],
+    "months": [
+      5,
+      9
+    ],
+    "ndvi_z": 2.5,
+    "rgb_z": 2.5,
+    "ndvi_loss": 0.12,
+    "rgb_change": 0.035,
+    "ndvi_floor": 0.04,
+    "rgb_floor": 0.025,
+    "persistence": 0.55,
+    "min_years": 2,
+    "min_obs": 8,
+    "min_year_obs": 4,
+    "min_pixels": 4
+  },
+  "acquisitions": 222,
+  "first": "2015-08-07",
+  "last": "2026-11-07",
+  "shape": [
+    314,
+    424
+  ],
+  "crs": "EPSG:32634",
+  "pixel_area_m2": 100.0,
+  "historical_count": 42,
+  "recent_count": 44,
+  "recent_year_counts": {
+    "2024": 11,
+    "2025": 16,
+    "2026": 17
+  },
+  "quality_control": {
+    "ndvi": {
+      "NDVI": {
+        "outside_range": 4671,
+        "nonfinite_before_range_mask": 4
+      },
+      "dataMask_present": false,
+      "SCL_present": false
+    },
+    "rgb": {
+      "B04": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "B03": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "B02": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "dataMask_present": true,
+      "SCL_present": false
+    }
+  },
+  "eligible_pixels": 133136,
+  "composite_pass_pixels": 812,
+  "persistent_pass_pixels": 785,
+  "candidate_regions": 42,
+  "candidate_pixels": 554,
+  "candidate_area_m2": 55400.0,
+  "warning": "Optical change candidates only. No building ground truth, no SAR, no legal-status assessment. Thresholds are heuristic. Absence of SCL limits cloud screening.",
+  "procedure": "historical_median_mad",
+  "fusion_outputs": {
+    "score_file": "detection_score.tif",
+    "mask_file": "detection_mask.tif",
+    "preview_file": "detection_maps.png",
+    "score_nodata": -9999.0,
+    "mask_nodata": 255,
+    "mask_values": {
+      "0": "eligible, not detected",
+      "1": "detected",
+      "255": "not eligible"
+    },
+    "score_min": 0.0,
+    "score_max": 3.728332757949829,
+    "score_eligible_pixels": 133136,
+    "score_is_probability": false,
+    "score_formula": "max(0,min(NDVI_loss/ndvi_loss_threshold, NDVI_z/ndvi_z_threshold, RGB_change/rgb_change_threshold, RGB_z/rgb_z_threshold))*joint_recent_persistence"
+  }
+}

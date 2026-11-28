@@ -1,0 +1,244 @@
+{
+  "parameters": {
+    "ndvi": "data/result_NDVI.nc",
+    "rgb": "data/result_TrueC.nc",
+    "out": "results/rolling_temporal_median",
+    "months": [
+      5,
+      9
+    ],
+    "window_years": 2,
+    "step_years": 1,
+    "ndvi_loss": 0.12,
+    "rgb_change": 0.035,
+    "persistence": 0.55,
+    "min_obs": 8,
+    "min_year_obs": 4,
+    "min_pixels": 4,
+    "latest_years": 2,
+    "ndvi_floor": 0.04,
+    "rgb_floor": 0.025
+  },
+  "method": "rolling temporal median, absolute thresholds, local and latest persistence",
+  "acquisitions": 222,
+  "first": "2015-08-07",
+  "last": "2026-11-07",
+  "shape": [
+    314,
+    424
+  ],
+  "crs": "EPSG:32634",
+  "pixel_area_m2": 100.0,
+  "seasonal_acquisitions": {
+    "2015": 1,
+    "2016": 7,
+    "2017": 9,
+    "2018": 10,
+    "2019": 6,
+    "2020": 9,
+    "2021": 13,
+    "2022": 10,
+    "2023": 12,
+    "2024": 11,
+    "2025": 16,
+    "2026": 17
+  },
+  "latest_confirmation_years": [
+    2025,
+    2026
+  ],
+  "windows": [
+    {
+      "boundary_year": 2017,
+      "skipped": "Insufficient acquisitions"
+    },
+    {
+      "boundary_year": 2018,
+      "pre_years": [
+        2016,
+        2017
+      ],
+      "post_years": [
+        2018,
+        2019
+      ],
+      "pre_observations": 16,
+      "post_observations": 16,
+      "eligible_pixels": 133136,
+      "raw_pixels": 24193,
+      "persistent_pixels": 12937,
+      "confirmed_pixels": 4511
+    },
+    {
+      "boundary_year": 2019,
+      "pre_years": [
+        2017,
+        2018
+      ],
+      "post_years": [
+        2019,
+        2020
+      ],
+      "pre_observations": 19,
+      "post_observations": 15,
+      "eligible_pixels": 133136,
+      "raw_pixels": 12715,
+      "persistent_pixels": 1767,
+      "confirmed_pixels": 952
+    },
+    {
+      "boundary_year": 2020,
+      "pre_years": [
+        2018,
+        2019
+      ],
+      "post_years": [
+        2020,
+        2021
+      ],
+      "pre_observations": 16,
+      "post_observations": 22,
+      "eligible_pixels": 133136,
+      "raw_pixels": 9971,
+      "persistent_pixels": 1600,
+      "confirmed_pixels": 941
+    },
+    {
+      "boundary_year": 2021,
+      "pre_years": [
+        2019,
+        2020
+      ],
+      "post_years": [
+        2021,
+        2022
+      ],
+      "pre_observations": 15,
+      "post_observations": 23,
+      "eligible_pixels": 133136,
+      "raw_pixels": 24496,
+      "persistent_pixels": 6540,
+      "confirmed_pixels": 3509
+    },
+    {
+      "boundary_year": 2022,
+      "pre_years": [
+        2020,
+        2021
+      ],
+      "post_years": [
+        2022,
+        2023
+      ],
+      "pre_observations": 22,
+      "post_observations": 22,
+      "eligible_pixels": 133136,
+      "raw_pixels": 25362,
+      "persistent_pixels": 6770,
+      "confirmed_pixels": 4115
+    },
+    {
+      "boundary_year": 2023,
+      "pre_years": [
+        2021,
+        2022
+      ],
+      "post_years": [
+        2023,
+        2024
+      ],
+      "pre_observations": 23,
+      "post_observations": 23,
+      "eligible_pixels": 133136,
+      "raw_pixels": 16145,
+      "persistent_pixels": 7485,
+      "confirmed_pixels": 3792
+    },
+    {
+      "boundary_year": 2024,
+      "pre_years": [
+        2022,
+        2023
+      ],
+      "post_years": [
+        2024,
+        2025
+      ],
+      "pre_observations": 22,
+      "post_observations": 27,
+      "eligible_pixels": 133136,
+      "raw_pixels": 16312,
+      "persistent_pixels": 4679,
+      "confirmed_pixels": 4315
+    },
+    {
+      "boundary_year": 2025,
+      "pre_years": [
+        2023,
+        2024
+      ],
+      "post_years": [
+        2025,
+        2026
+      ],
+      "pre_observations": 23,
+      "post_observations": 33,
+      "eligible_pixels": 133136,
+      "raw_pixels": 13793,
+      "persistent_pixels": 4640,
+      "confirmed_pixels": 4640
+    }
+  ],
+  "quality_control": {
+    "ndvi": {
+      "NDVI": {
+        "outside_range": 4671,
+        "nonfinite_before_range_mask": 4
+      },
+      "dataMask_present": false,
+      "SCL_present": false
+    },
+    "rgb": {
+      "B04": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "B03": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "B02": {
+        "outside_range": 0,
+        "nonfinite_before_range_mask": 51
+      },
+      "dataMask_present": true,
+      "SCL_present": false
+    }
+  },
+  "eligible_pixels": 133136,
+  "composite_pass_pixels": 60915,
+  "persistent_pass_pixels": 33777,
+  "latest_confirmed_pixels": 19506,
+  "candidate_regions": 293,
+  "candidate_pixels": 18538,
+  "candidate_area_m2": 1853800.0,
+  "warning": "Optical candidates only. Boundary year is not exact construction date. No SCL or SAR; thresholds heuristic.",
+  "procedure": "rolling_temporal_median",
+  "fusion_outputs": {
+    "score_file": "detection_score.tif",
+    "mask_file": "detection_mask.tif",
+    "preview_file": "detection_maps.png",
+    "score_nodata": -9999.0,
+    "mask_nodata": 255,
+    "mask_values": {
+      "0": "eligible, not detected",
+      "1": "detected",
+      "255": "not eligible"
+    },
+    "score_min": 0.0,
+    "score_max": 6.492762088775635,
+    "score_eligible_pixels": 133136,
+    "score_is_probability": false,
+    "score_formula": "max_over_eligible_windows(max(0,min(NDVI_loss/ndvi_loss_threshold, RGB_change/rgb_change_threshold))*local_persistence*latest_persistence_if_enabled)"
+  }
+}
